@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clínica de la Convergencia - Aula Virtual</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root { --oro: #c5a059; --azul: #0a1f44; --verde-pastel: #e8f5e9; }
+        
+        #login-screen { 
+            background: linear-gradient(135deg, #f1f8e9 0%, #c8e6c9 100%);
+            height: 100vh; display: flex; align-items: center; justify-content: center; 
+        }
+        
+        .sidebar { min-height: 100vh; background: white; border-right: 1px solid #ddd; padding: 20px; }
+        .nav-link { color: var(--azul); font-weight: 600; cursor: pointer; padding: 10px; border-radius: 5px; margin-bottom: 5px; transition: 0.3s; }
+        .nav-link:hover { background: #fdf6e3; color: var(--oro); }
+        .btn-oro { background-color: var(--oro); color: white; border: none; font-weight: bold; }
+        .btn-oro:hover { background-color: #b38f4d; color: white; }
+        .logo-circulo { width: 160px; height: 160px; margin: 0 auto 15px; border-radius: 50%; border: 4px solid var(--oro); overflow: hidden; background: white; }
+        .logo-circulo img { width: 100%; height: 100%; object-fit: cover; }
+        .bg-azul { background-color: var(--azul); color: white; }
+        .card { border: none; border-radius: 12px; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <div class="card shadow-lg p-4 text-center" style="width: 420px;">
+        <div class="logo-circulo">
+            <img src="logo%20CC.jpg" alt="Logo" onerror="this.src='https://via.placeholder.com/180?text=Logo+Clinica'">
+        </div>
+        <h4 style="color: var(--azul); font-weight: 800;">CLÍNICA DE LA CONVERGENCIA</h4>
+        <p class="mb-0 fw-bold text-success">Dr. y Mgter. Rubén M. Pereyra</p>
+        <p class="text-muted small">Ciclo Académico 2026</p>
+        <hr>
+        <div class="text-start mb-3">
+            <input type="text" id="user-login" class="form-control mb-2" placeholder="Usuario (APELLIDO)">
+            <input type="password" id="pass-login" class="form-control" placeholder="Contraseña (DNI)">
+        </div>
+        <button onclick="ejecutarLogin()" class="btn btn-oro w-100 py-2 shadow-sm">INGRESAR AL AULA</button>
+    </div>
+</div>
+
+<div id="app-screen" class="d-none">
+    <nav class="navbar navbar-dark bg-azul shadow px-4">
+        <span class="navbar-brand fw-bold">Clínica de la Convergencia 2026</span>
+        <div class="ms-auto d-flex align-items-center text-white">
+            <span id="label-usuario" class="me-3 small opacity-75"></span>
+            <button onclick="location.reload()" class="btn btn-sm btn-outline-light">Cerrar Sesión</button>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            <div id="sidebar-menu" class="col-md-3 col-lg-2 sidebar shadow-sm"></div>
+            <main class="col-md-9 col-lg-10 p-4">
+                <div id="content-area" class="card p-4 shadow-sm" style="min-height: 80vh;"></div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- BASE DE DATOS ---
+let db = JSON.parse(localStorage.getItem('clinica_vFinal')) || {
+    participantes: [], encuentros: [], talleres: [], agenda: [], pagos: [], asistencias: [], notas: [], materiales: []
+};
+let sesion = null;
+const guardar = () => localStorage.setItem('clinica_vFinal', JSON.stringify(db));
+
+// --- AUTENTICACIÓN ---
+function ejecutarLogin() {
+    const u = document.getElementById('user-login').value.trim().toUpperCase();
+    const p = document.getElementById('pass-login').value.trim();
+    
+    if (u === "DRPEREYRA" && p === "235689") {
+        sesion = { rol: 'ADMIN', nombre: 'Dr. Rubén Pereyra' };
+    } else {
+        const al = db.participantes.find(x => x.apellido.toUpperCase() === u && x.dni === p);
+        if (al) sesion = { rol: 'USER', nombre: `${al.nombre} ${al.apellido}`, dni: al.dni };
+        else return alert("Datos incorrectos. Registre al alumno primero.");
+    }
+    
+    document.getElementById('login-screen').classList.add('d-none');
+    document.getElementById('app-screen').classList.remove('d-none');
+    document.getElementById('label-usuario').innerText = sesion.nombre;
+    renderMenu(); 
+    vBienvenida();
+}
+
+function renderMenu() {
+    const m = document.getElementById('sidebar-menu');
+    const isAdmin = sesion.rol === 'ADMIN';
+    m.innerHTML = `
+        <div class="nav-link" onclick="vEncuentros()">📅 Encuentros</div>
+        <div class="nav-link" onclick="vTalleres()">🏫 Talleres</div>
+        <div class="nav-link" onclick="vAgenda()">📔 Agenda</div>
+        <div class="nav-link" onclick="vBiblioteca()">📚 Biblioteca</div>
+        <hr>
+        ${isAdmin ? `<div class="nav-link" onclick="vParticipantes()">👥 Gestión Alumnos</div>` : ''}
+        <div class="nav-link" onclick="${isAdmin ? 'vPagosAdmin()' : 'vMisPagos()'}">💰 Registro de Pagos</div>
+        <div class="nav-link" onclick="${isAdmin ? 'vAsistenciaAdmin()' : 'vMiAsistencia()'}">✅ Asistencia</div>
+        <div class="nav-link" onclick="${isAdmin ? 'vCalificacionesAdmin()' : 'vMisNotas()'}">📝 Calificaciones</div>
+        <hr>
+        ${isAdmin ? `<div class="nav-link" onclick="vAnaliticoAdmin()">📜 Certificados Analíticos</div><div class="nav-link" onclick="vBackup()">💾 Backup Sistema</div>` 
+        : `<div class="nav-link" onclick="generarPDF('${sesion.dni}', '${sesion.nombre}')">📜 Mi Certificado</div>`}
+    `;
+}
+
+function vBienvenida() { document.getElementById('content-area').innerHTML = `<div class="text-center py-5"><h3>Aula Virtual Clínica de la Convergencia</h3><p>Dr. y Mgter. Rubén M. Pereyra - Gestión 2026</p></div>`; }
+
+// --- 1. PARTICIPANTES (CON BORRADO) ---
+function vParticipantes() {
+    let h = `<h3>Gestión de Alumnos</h3><div class="card p-3 mb-3 bg-light border-0 shadow-sm"><div class="row g-2">
+    <div class="col-md-3"><input id="p1" placeholder="Apellido" class="form-control"></div><div class="col-md-3"><input id="p2" placeholder="Nombre" class="form-control"></div><div class="col-md-2"><input id="p3" placeholder="DNI" class="form-control"></div><div class="col-md-2"><input id="p4" placeholder="Celular" class="form-control"></div><div class="col-auto"><button class="btn btn-oro" onclick="addP()">Añadir</button></div></div></div>
+    <table class="table"><thead><tr><th>Apellido</th><th>DNI</th><th>WA</th><th>Acción</th></tr></thead><tbody>
+    ${db.participantes.map((p,i) => `<tr><td>${p.apellido}</td><td>${p.dni}</td><td><a href="https://wa.me/${p.celular}" target="_blank" class="btn btn-sm btn-success">WhatsApp</a></td><td><button onclick="delP(${i})" class="btn btn-sm btn-danger">Borrar</button></td></tr>`).join('')}</tbody></table>`;
+    document.getElementById('content-area').innerHTML = h;
+}
+function addP(){ db.participantes.push({apellido:document.getElementById('p1').value.toUpperCase(), nombre:document.getElementById('p2').value, dni:document.getElementById('p3').value, celular:document.getElementById('p4').value}); guardar(); vParticipantes(); }
+function delP(i){ if(confirm("¿Eliminar?")){ db.participantes.splice(i,1); guardar(); vParticipantes(); } }
+
+// --- 2. ENCUENTROS (ESTADOS + GRABACIÓN 24HS) ---
+function vEncuentros() {
+    let h = `<h3>Encuentros 2026</h3>`;
+    if(sesion.rol==='ADMIN') h += `<div class="card p-3 mb-4 bg-light border-0"><div class="row g-2"><div class="col-md-3"><input id="e1" placeholder="Título" class="form-control"></div><div class="col-md-2"><input id="e2" type="date" class="form-control"></div><div class="col-md-3"><input id="e3" placeholder="Link Meet" class="form-control"></div><div class="col-md-3"><input id="e4" placeholder="Link Grabación" class="form-control"></div><div class="col-1"><button class="btn btn-oro w-100" onclick="addE()">+</button></div></div></div>`;
+    
+    h += `<div class="row">`;
+    db.encuentros.forEach((e,i) => {
+        const hoy = new Date(); hoy.setHours(0,0,0,0);
+        const fEnc = new Date(e.fecha + "T00:00:00");
+        const fAct = new Date(fEnc); fAct.setDate(fAct.getDate() + 1);
+        
+        let st = fEnc > hoy ? '<span class="badge bg-primary">Próximo</span>' : (fEnc.getTime()===hoy.getTime() ? '<span class="badge bg-success">Hoy</span>' : '<span class="badge bg-danger">Finalizado</span>');
+        let grabLink = (hoy >= fAct && e.grab) ? `<a href="${e.grab}" target="_blank" class="btn btn-sm btn-success w-100 mt-1">🎬 Clase Grabada</a>` : `<button class="btn btn-sm btn-secondary w-100 mt-1" disabled>🔒 Grabación (24hs post)</button>`;
+
+        h += `<div class="col-md-6 mb-3"><div class="card shadow-sm card-body">
+        <div class="d-flex justify-content-between">${st}<b>${e.fecha}</b></div><h5 class="mt-2">${e.titulo}</h5>
+        <a href="${e.meet}" target="_blank" class="btn btn-sm btn-outline-primary w-100 mb-1">📹 Meet Vivo</a> ${grabLink}
+        ${sesion.rol==='ADMIN'?`<button onclick="delE(${i})" class="btn btn-link btn-sm text-danger mt-2">Borrar</button>`:''}</div></div>`;
+    });
+    document.getElementById('content-area').innerHTML = h + `</div>`;
+}
+function addE(){ db.encuentros.push({titulo:document.getElementById('e1').value, fecha:document.getElementById('e2').value, meet:document.getElementById('e3').value, grab:document.getElementById('e4').value}); guardar(); vEncuentros(); }
+function delE(i){ if(confirm("¿Eliminar?")){ db.encuentros.splice(i,1); guardar(); vEncuentros(); } }
+
+// --- 3. TALLERES (LINK MATERIAL) ---
+function vTalleres() {
+    let h = `<h3>Talleres</h3>`;
+    if(sesion.rol==='ADMIN') h += `<div class="card p-3 mb-3 bg-light border-0 shadow-sm"><div class="row g-2">
+    <div class="col-md-3"><input id="t1" placeholder="Nombre" class="form-control"></div><div class="col-md-3"><input id="t2" placeholder="Material" class="form-control"></div><div class="col-md-4"><input id="t3" placeholder="Link Drive" class="form-control"></div><div class="col-auto"><button class="btn btn-oro" onclick="addT()">Guardar</button></div></div></div>`;
+    h += `<div class="row">${db.talleres.map((t,i) => `<div class="col-md-6 mb-2"><div class="card card-body shadow-sm"><h5>${t.nombre}</h5><p class="small text-muted mb-2">Material: ${t.material}</p><a href="${t.link}" target="_blank" class="btn btn-sm btn-outline-primary">Ver Material</a>${sesion.rol==='ADMIN'?`<button onclick="delT(${i})" class="btn btn-sm btn-link text-danger mt-1">Borrar</button>`:''}</div></div>`).join('')}</div>`;
+    document.getElementById('content-area').innerHTML = h;
+}
+function addT(){ db.talleres.push({nombre:document.getElementById('t1').value, material:document.getElementById('t2').value, link:document.getElementById('t3').value}); guardar(); vTalleres(); }
+function delT(i){ if(confirm("¿Borrar?")){ db.talleres.splice(i,1); guardar(); vTalleres(); } }
+
+// --- 4. AGENDA ---
+function vAgenda() {
+    let h = `<h3>Agenda</h3>`;
+    if(sesion.rol==='ADMIN') h += `<div class="card p-3 mb-3 bg-light border-0"><div class="row g-2"><div class="col"><input id="a1" placeholder="Evento" class="form-control"></div><div class="col"><input id="a2" type="date" class="form-control"></div><div class="col-auto"><button class="btn btn-oro" onclick="addA()">+</button></div></div></div>`;
+    h += `<table class="table"><tbody>${db.agenda.sort((a,b)=>new Date(a.fecha)-new Date(b.fecha)).map((a,i) => `<tr><td>${a.fecha}</td><td>${a.nombre}</td><td>${sesion.rol==='ADMIN'?`<button onclick="delA(${i})" class="btn btn-sm btn-danger">X</button>`:''}</td></tr>`).join('')}</tbody></table>`;
+    document.getElementById('content-area').innerHTML = h;
+}
+function addA(){ db.agenda.push({nombre:document.getElementById('a1').value, fecha:document.getElementById('a2').value}); guardar(); vAgenda(); }
+function delA(i){ db.agenda.splice(i,1); guardar(); vAgenda(); }
+
+// --- 5. BIBLIOTECA ---
+function vBiblioteca() {
+    let h = `<h3>Biblioteca</h3>`;
+    if(sesion.rol==='ADMIN') h += `<div class="card p-3 mb-3 bg-light border-0"><div class="row g-2"><div class="col"><input id="b1" placeholder="Nombre" class="form-control"></div><div class="col"><input id="b2" placeholder="Link Drive" class="form-control"></div><div class="col-auto"><button class="btn btn-oro" onclick="addB()">Subir</button></div></div></div>`;
+    h += `<div class="row">${db.materiales.map((m,i) => `<div class="col-md-4 mb-2"><div class="card card-body text-center shadow-sm"><h6>${m.nombre}</h6><a href="${m.url}" target="_blank" class="btn btn-sm btn-outline-dark">Drive</a>${sesion.rol==='ADMIN'?`<button onclick="delB(${i})" class="btn btn-link text-danger btn-sm">Borrar</button>`:''}</div></div>`).join('')}</div>`;
+    document.getElementById('content-area').innerHTML = h;
+}
+function addB(){ db.materiales.push({nombre:document.getElementById('b1').value, url:document.getElementById('b2').value}); guardar(); vBiblioteca(); }
+function delB(i){ db.materiales.splice(i,1); guardar(); vBiblioteca(); }
+
+// --- 6, 7, 8. PAGOS, ASISTENCIA Y NOTAS ---
+function vPagosAdmin() {
+    let h = `<h3>Registro de Pagos</h3><table class="table table-sm text-center"><thead><tr><th>Alumno</th><th>Encuentro</th><th>Monto</th><th>Estado</th></tr></thead><tbody>`;
+    db.participantes.forEach(p => { db.encuentros.forEach(e => {
+        const id = `${p.dni}-${e.titulo}`; let pg = db.pagos.find(x=>x.id===id) || {monto:0, estado:'Pendiente'};
+        h += `<tr><td>${p.apellido}</td><td>${e.titulo}</td><td><input type="number" value="${pg.monto}" onchange="updPg('${id}', 'monto', this.value)" style="width:70px"></td><td><button onclick="togglePg('${id}')" class="btn btn-xs ${pg.estado=='Abonado'?'btn-success':'btn-warning'}">${pg.estado}</button></td></tr>`;
+    });});
+    document.getElementById('content-area').innerHTML = h + `</tbody></table>`;
+}
+function updPg(id,c,v){ let x=db.pagos.find(p=>p.id==id); if(!x){x={id:id,monto:0,estado:'Pendiente'};db.pagos.push(x);} x[c]=v; guardar(); }
+function togglePg(id){ let x=db.pagos.find(p=>p.id==id); if(!x){x={id:id,monto:0,estado:'Pendiente'};db.pagos.push(x);} x.estado = (x.estado=='Pendiente')?'Abonado':'Pendiente'; guardar(); vPagosAdmin(); }
+
+function vAsistenciaAdmin() {
+    let h = `<h3>Asistencia</h3><table class="table table-sm"><thead><tr><th>Alumno</th><th>Encuentro</th><th>Estado</th></tr></thead><tbody>`;
+    db.participantes.forEach(p => { db.encuentros.forEach(e => {
+        const id = `${p.dni}-${e.titulo}`; let a = db.asistencias.find(x=>x.id==id) || {estado:'Ausente'};
+        h += `<tr><td>${p.apellido}</td><td>${e.titulo}</td><td><button onclick="toggleAsis('${id}')" class="btn btn-xs ${a.estado=='Presente'?'btn-success':'btn-outline-danger'}">${a.estado}</button></td></tr>`;
+    });});
+    document.getElementById('content-area').innerHTML = h + `</tbody></table>`;
+}
+function toggleAsis(id){ let x=db.asistencias.find(a=>a.id==id); if(!x){x={id:id,estado:'Ausente'};db.asistencias.push(x);} x.estado=(x.estado=='Ausente')?'Presente':'Ausente'; guardar(); vAsistenciaAdmin(); }
+
+function vCalificacionesAdmin() {
+    let h = `<h3>Notas</h3><table class="table table-sm"><thead><tr><th>Alumno</th><th>Taller</th><th>Nota</th></tr></thead><tbody>`;
+    db.participantes.forEach(p => { db.talleres.forEach(t => {
+        const id = `${p.dni}-${t.nombre}`; let n = db.notas.find(x=>x.id==id) || {valor:''};
+        h += `<tr><td>${p.apellido}</td><td>${t.nombre}</td><td><input value="${n.valor}" onchange="updNota('${id}', this.value)" class="form-control form-control-sm"></td></tr>`;
+    });});
+    document.getElementById('content-area').innerHTML = h + `</tbody></table>`;
+}
+function updNota(id,v){ let x=db.notas.find(n=>n.id==id); if(!x){x={id:id,valor:''};db.notas.push(x);} x.valor=v; guardar(); }
+
+// --- VISTAS ALUMNO ---
+function vMisPagos() { const mis = db.pagos.filter(p => p.id.startsWith(sesion.dni)); document.getElementById('content-area').innerHTML = `<h3>Mis Pagos</h3><table class="table"><thead><tr><th>Encuentro</th><th>Monto</th><th>Estado</th></tr></thead><tbody>${mis.map(m=>`<tr><td>${m.id.split('-')[1]}</td><td>$${m.monto}</td><td>${m.estado}</td></tr>`).join('')}</tbody></table>`; }
+function vMisNotas() { const mis = db.notas.filter(n => n.id.startsWith(sesion.dni)); document.getElementById('content-area').innerHTML = `<h3>Mis Notas</h3><table class="table"><thead><tr><th>Taller</th><th>Nota</th></tr></thead><tbody>${mis.map(m=>`<tr><td>${m.id.split('-')[1]}</td><td>${m.valor}</td></tr>`).join('')}</tbody></table>`; }
+function vMiAsistencia() { const mis = db.asistencias.filter(a => a.id.startsWith(sesion.dni)); document.getElementById('content-area').innerHTML = `<h3>Mi Asistencia</h3><table class="table"><thead><tr><th>Encuentro</th><th>Estado</th></tr></thead><tbody>${mis.map(m=>`<tr><td>${m.id.split('-')[1]}</td><td>${m.estado}</td></tr>`).join('')}</tbody></table>`; }
+
+// --- ANALITICOS ---
+function vAnaliticoAdmin() { let h = `<h3>Imprimir Analíticos</h3><ul class="list-group">`; db.participantes.forEach(p => { h += `<li class="list-group-item d-flex justify-content-between">${p.apellido} <button onclick="generarPDF('${p.dni}', '${p.nombre} ${p.apellido}')" class="btn btn-sm btn-outline-dark">PDF</button></li>`; }); document.getElementById('content-area').innerHTML = h + `</ul>`; }
+function generarPDF(dni, nombre) {
+    const { jsPDF } = window.jspdf; const doc = new jsPDF();
+    doc.setFontSize(18); doc.text("CLÍNICA DE LA CONVERGENCIA", 105, 20, null, null, "center");
+    doc.setFontSize(12); doc.text(`Alumno: ${nombre}`, 20, 50);
+    const asist = db.asistencias.filter(a => a.id.startsWith(dni)).map(a => [a.id.split('-')[1], a.estado]);
+    doc.autoTable({ head: [['Encuentro', 'Asistencia']], body: asist, startY: 60 });
+    const notas = db.notas.filter(n => n.id.startsWith(dni)).map(n => [n.id.split('-')[1], n.valor]);
+    doc.autoTable({ head: [['Taller', 'Nota']], body: notas, startY: doc.lastAutoTable.finalY + 10 });
+    doc.save(`Analitico_${nombre}.pdf`);
+}
+function vBackup() { const ds = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db)); const dl = document.createElement('a'); dl.setAttribute("href", ds); dl.setAttribute("download", "backup_clinica.json"); dl.click(); }
+</script>
+</body>
+</html>
